@@ -1,23 +1,39 @@
 #pragma once
 
-#include <string>
+#include <ctime>
+#include <cstdlib>
+#include <cctype>
+#include <cmath>
 #include <map>
+#include <string>
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <stdexcept>
+#include <climits>
 
 class BitcoinExchange
 {
     private:
-        std::map<std::string, double> _data;
+        std::map<std::string, float> _data;
+
+        static float my_stof(const std::string &str);
+        static bool isLeapYear(int year);
+        static bool isValidDate(const std::string &date);
+        static void trim(std::string &str);
+        static std::string formatFloat(float value, int precision);
+        std::string findClosestDate(const std::string &targetDate) const;
+        void parseLine(const std::string &line);
+        void processAndPrintDates(const std::string &date, float value) const;
 
     public:
         BitcoinExchange();
+        BitcoinExchange(const BitcoinExchange &cpy);
         ~BitcoinExchange();
-        BitcoinExchange(const BitcoinExchange &copy);
-        BitcoinExchange &operator=(const BitcoinExchange &copy);
 
-        void readData(const std::string &filename);
+        BitcoinExchange &operator=(const BitcoinExchange &other);
+
+        void parseData(const std::string &filename);
         void processInput(const std::string &filename);
-
-        std::map<std::string, double> getData() const;
 };
-
-std::ostream &operator<<(std::ostream &os, const BitcoinExchange &bt);

@@ -1,72 +1,239 @@
 #include "BitcoinExchange.hpp"
-#include <iostream>
-#include <fstream>
-#include <stdlib.h>
+
 
 BitcoinExchange::BitcoinExchange() {}
 
+BitcoinExchange::BitcoinExchange(const BitcoinExchange& other) : _data(other._data) {}
+
 BitcoinExchange::~BitcoinExchange() {}
 
-BitcoinExchange::BitcoinExchange(const BitcoinExchange &copy) : _data(copy._data) {}
-
-BitcoinExchange &BitcoinExchange::operator=(const BitcoinExchange &copy)
+float BitcoinExchange::my_stof(const std::string &str)
 {
-    if (this != &copy)
-        _data = copy._data;
+    float result = 0.0f;
+    float fraction = 0.0f;
+    float multiplier = 0.1f;
+    bool negative = false;
+    bool decimal_point = false;
+    std::string::const_iterator it = str.begin();
+
+    if (*it == '-')
+    {
+        negative = true;
+        ++it;
+    }
+
+    for (; it != str.end(); it++)
+    {
+        if (*it == '.')
+        {
+            if (decimal_point)
+                throw std::runtime_error("Invalid float format");
+            decimal_point = true;
+        }
+        else if (*it >= '0' && *it <= '9')
+        {
+            if (decimal_point)
+            {
+                fraction += (*it - '0') * multiplier;
+                multiplier *= 0.1f;
+            }
+            else
+                result = result * 10.0f + (*it - '0');
+        }
+        else
+            throw std::runtime_error("Invalid float format");
+    }
+    result += fraction;
+    if (negative)
+        return -result;
+    return result;
+}
+
+bool BitcoinExchange::isLeapYear(int year)
+{
+    return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+}
+
+bool BitcoinExchange::isValidDate(const std::string &date)
+{
+    if (date.length() != 10)
+        return false;
+    if (date[4] != '-' || date[7] != '-')
+        return false;
+
+    for (int i = 0; i < 10; ++i)
+    {
+        if (i == 4 || i == 7)
+            continue;
+        if (!isdigit(date[i]))
+            return false;
+    }
+
+    int year = atoi(date.substr(0, 4).c_str());
+    int month = atoi(date.substr(5, 2).c_str());
+    int day = atoi(date.substr(8, 2).c_str());
+
+    if (year < 1900 || month < 1 || month > 12 || day < 1)
+        return false;
+
+    int daysInMonth[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (isLeapYear(year))
+        daysInMonth[1] = 29;
+
+    return day <= daysInMonth[month - 1];
+}
+
+void BitcoinExchange::trim(std::string &str)
+{
+    size_t first = str.find_first_not_of(" \t");
+    size_t last = str.find_last_not_of(" \t");
+    if (first != std::string::npos && last != std::string::npos)
+        str = str.substr(first, last - first + 1);
+    else
+        str.clear();
+}
+
+std::string BitcoinExchange::formatFloat(float value, int precision) 
+{
+    std::ostringstream oss;
+    oss << std::fixed;
+    
+    int factor = 1;
+    for (int i = 0; i < precision; ++i)
+        factor *= 10;
+    value = floor(value * factor + 0.5) / factor;
+    
+    int wholePart = static_cast<int>(value);
+    int fractionalPart = static_cast<int>((value - wholePart) * factor + 0.5);
+    
+    oss << wholePart << '.';
+    oss << std::setw(precision) << std::setfill('0') << fractionalPart;
+    
+    return oss.str();
+}
+
+BitcoinExchange& BitcoinExchange::operator=(const BitcoinExchange &other) 
+{
+    if (this != &other)
+        _data = other._data;
     return *this;
 }
 
-void BitcoinExchange::readData(const std::string &filename)
+void BitcoinExchange::parseLine(const std::string& line) 
 {
-    std::ifstream file(filename.c_str());
-    if (!file.is_open())
-        throw std::runtime_error("Error: Could not open file");
-    std::string line;
-    std::getline(file, line);
-    while (std::getline(file, line))
+    if(line != "date,exchange_rate")
     {
-        if (line != "date,exchange_rate")
-        {
-            std::string date = line.substr(0, line.find(','));
-            std::string exchange = line.substr(line.find(',') + 1);
-            _data[date] = std::atof(exchange.c_str());
-        } 
+        std::string date = line.substr(0, line.find(','));
+        std::string exchange_rate = line.substr(line.find(',') + 1);
+        _data[date] = my_stof(exchange_rate);
     }
 }
 
-void BitcoinExchange::processInput(const std::string &filename)
+void BitcoinExchange::parseData(const std::string &filename) 
 {
-    std::ifstream file(filename.c_str());
-    if (!file.is_open())
-        throw std::runtime_error("Error: Could not open file");
+    std::ifstream data_file(filename.c_str());
+    if (!data_file.is_open())
+        throw std::runtime_error("Error: could not open file.");
+    
     std::string line;
-    std::getline(file, line);
-    while (std::getline(file, line))
+    std::getline(data_file, line); // Skip header line
+    while(std::getline(data_file, line))
+        parseLine(line);
+}
+
+std::string BitcoinExchange::findClosestDate(const std::string& targetDate) const 
+{
+    std::string closestDate;
+    
+    std::map<std::string, float>::const_iterator it = _data.lower_bound(targetDate);
+    
+    if (it != _data.begin())
+        --it;
+    else if (it == _data.end())
+        it = --_data.end();
+    
+    closestDate = it->first;
+    return closestDate;
+}
+
+void BitcoinExchange::processAndPrintDates(const std::string& date, float value) const 
+{
+    if (value < 0) 
     {
-        if (line == "date | value ")
-            continue;
-        
-        size_t delimiterPosition = line.find('|');
-        if (delimiterPosition == std::string::npos)
+        std::cout << "Error: not a positive number." << std::endl;
+        return;
+    } 
+    else if (value > 1000) 
+    {
+        std::cout << "Error: too large a number." << std::endl;
+        return;
+    }
+
+    std::map<std::string, float>::const_iterator dataIt = _data.find(date);
+    if (dataIt == _data.end()) 
+    {
+        std::string closestDate = findClosestDate(date);
+        dataIt = _data.find(closestDate);
+    }
+
+    if (dataIt != _data.end()) 
+    {
+        float exchangeRate = dataIt->second;
+        float result = value * exchangeRate;
+        std::cout << date << " => " << formatFloat(value, 2) << " = " << formatFloat(result, 2) << std::endl;
+    } 
+    else 
+    {
+        std::cout << "Error: date not found." << std::endl;
+    }
+}
+
+void BitcoinExchange::processInput(const std::string& filename) 
+{
+    std::ifstream input_file(filename.c_str());
+    if (!input_file.is_open())
+        throw std::runtime_error("Error: could not open file.");
+
+    std::string line;
+    std::getline(input_file, line);
+
+    while(std::getline(input_file, line)) 
+    {
+        if (line == "date | value") continue;
+
+        size_t delimiterPos = line.find('|');
+        if (delimiterPos == std::string::npos) 
         {
-            std::cout << "Error: bad input" << std::endl;
+            std::cout << "Error: bad input => " << line << std::endl;
             continue;
         }
-    }
-}
 
-std::map<std::string, double> BitcoinExchange::getData() const
-{
-    return _data;   
-}
+        std::string date = line.substr(0, delimiterPos);
+        std::string value = line.substr(delimiterPos + 1);
 
-std::ostream &operator<<(std::ostream &os, const BitcoinExchange &bt)
-{
-    std::map<std::string, double> data = bt.getData();
-    std::map<std::string, double>::iterator it;
-    for (it = data.begin(); it != data.end(); it++)
-    {
-        os << it->first << "," << it->second << std::endl;
+        trim(date);
+        trim(value);
+
+        if (date.empty() || value.empty()) 
+        {
+            std::cout << "Error: bad input => " << line << std::endl;
+            continue;
+        }
+
+        if (!isValidDate(date)) 
+        {
+            std::cout << "Error: bad input => " << line << std::endl;
+            continue;
+        }
+
+        try 
+        {
+            float floatValue = my_stof(value);
+            processAndPrintDates(date, floatValue);
+        } 
+        catch (const std::exception& e) 
+        {
+            std::cout << "Error: bad input => " << line << std::endl;
+        }
     }
-    return os;
 }
