@@ -1,28 +1,43 @@
 #include "PmergeMe.hpp"
+#include <climits>
+#include <cstdlib>
+#include <cctype>
 #include <ctime>
+#include <cerrno>
+#include <iostream>
 
-int input(char *a) 
+bool input(const char *text, int &value)
 {
-	for (int i = 0; a[i]; i++) 
-    {
-		if (std::isdigit(a[i]) == 0 || std::atoi(a) < 0) 
-        {
-			std::cout << "Invalid input" << std::endl;
-			exit(1);
-		}
-	}
-	return std::atoi(a);
+	if (*text == '\0')
+		return false;
+	for (const char *current = text; *current; ++current)
+		if (std::isdigit(static_cast<unsigned char>(*current)) == 0)
+			return false;
+	errno = 0;
+	long parsed = std::strtol(text, 0, 10);
+	if (errno != 0 || parsed <= 0 || parsed > INT_MAX)
+		return false;
+	value = static_cast<int>(parsed);
+	return true;
 }
 
 int main(int ac, char **av) 
 {
 	std::vector<int> v;
 	std::deque<int> d;
-	double time;
-	(void)ac;
+	if (ac < 2)
+	{
+		std::cerr << "Error" << std::endl;
+		return 1;
+	}
 	for (int i = 1; i < ac; i++)
     {
-		int j = input(av[i]);
+		int j;
+		if (!input(av[i], j))
+		{
+			std::cerr << "Error" << std::endl;
+			return 1;
+		}
 		v.push_back(j);
 		d.push_back(j);
 	}
@@ -32,7 +47,7 @@ int main(int ac, char **av)
 	std::cout << std::endl;
 	struct timespec start, end = {};
 	clock_gettime(CLOCK_REALTIME, &start);
-	mergeSort(v);
+	fordJohnsonSort(v);
 	clock_gettime(CLOCK_REALTIME, &end);
 	std::cout << "After: ";
 
@@ -40,10 +55,10 @@ int main(int ac, char **av)
 		std::cout << *it << " ";
 
 	std::cout << std::endl;
-	time = (end.tv_sec - start.tv_sec) * 1000000. + (end.tv_nsec - start.tv_nsec) / 1000.;
+	double time = (end.tv_sec - start.tv_sec) * 1000000. + (end.tv_nsec - start.tv_nsec) / 1000.;
 	std::cout << "Time to process a range of " << v.size() <<  " elements with std::vector : " << time << " us" << std::endl;
 	clock_gettime(CLOCK_REALTIME, &start);
-	mergeSort(d);
+	fordJohnsonSort(d);
 	clock_gettime(CLOCK_REALTIME, &end);
 	time = (end.tv_sec - start.tv_sec) * 1000000. + (end.tv_nsec - start.tv_nsec) / 1000.;
 	std::cout << "Time to process a range of " << d.size() <<  " elements with std::deque : " << time << " us" << std::endl;

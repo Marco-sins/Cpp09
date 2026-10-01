@@ -2,79 +2,116 @@
 
 #include <iostream>
 #include <vector>
-#include <algorithm>
-#include <iterator>
 #include <deque>
-#include <ctime>
+#include <cstddef>
+
+struct FordJohnsonPending
+{
+	int value;
+	int partner;
+};
 
 template <typename T>
-void merge(T &cont, T &left, T &right)
+void insertValue(T &chain, int value, typename T::iterator end)
 {
-	int i = 0, j = 0, k = 0;
-	int sizeLeft = left.size();
-	int sizeRight = right.size();
+	// Se busca únicamente dentro del prefijo permitido por Ford-Johnson.
+	typename T::iterator begin = chain.begin();
+	while (begin != end)
+	{
+		typename T::iterator middle = begin + (end - begin) / 2;
+		if (*middle < value)
+			begin = middle + 1;
+		else
+			end = middle;
+	}
+	chain.insert(begin, value);
+}
 
-	while (i < sizeLeft && j < sizeRight)
-    {
-		if (left[i] < right[j])
-        {
-			cont[k] = left[i];
-			i++;
+std::vector<std::size_t> jacobsthalOrder(std::size_t count)
+{
+	std::vector<std::size_t> order;
+	if (count == 0)
+		return order;
+
+	// El primer elemento pendiente se inserta siempre el primero.
+	order.push_back(0);
+	std::size_t previous = 1;
+	std::size_t current = 3;
+	std::size_t start = 1;
+	while (start < count)
+	{
+		std::size_t end = current - 1;
+		if (end >= count)
+			end = count - 1;
+		for (std::size_t index = end; index >= start; --index)
+			order.push_back(index);
+		start = current;
+		std::size_t next = current + 2 * previous;
+		previous = current;
+		current = next;
+	}
+	return order;
+}
+
+template <typename T>
+void fordJohnsonSort(T &cont)
+{
+	if (cont.size() < 2)
+		return;
+
+	T winners;
+	std::vector<FordJohnsonPending> pending;
+	std::size_t index = 0;
+	while (index + 1 < cont.size())
+	{
+		int first = cont[index];
+		int second = cont[index + 1];
+		if (first < second)
+		{
+			FordJohnsonPending item = {first, second};
+			pending.push_back(item);
+			winners.push_back(second);
 		}
 		else
-        {
-			cont[k] = right[j];
-			j++;
+		{
+			FordJohnsonPending item = {second, first};
+			pending.push_back(item);
+			winners.push_back(first);
 		}
-		k++;
+		index += 2;
 	}
-	while (i < sizeLeft)
-    {
-		cont[k] = left[i];
-		i++;
-		k++;
-	}
-	while (j < sizeRight)
-    {
-		cont[k] = right[j];
-		j++;
-		k++;
-	}
-}
 
-template <typename T>
-void insertSort(T &cont)
-{
-	int i, j, key;
-	int size = cont.size();
-
-	for (i = 1; i < size; i++)
-    {
-		key = cont[i];
-		j = i - 1;
-		while (j >= 0 && cont[j] > key)
-        {
-			cont[j + 1] = cont[j];
-			j = j - 1;
+	// La cadena principal se ordena recursivamente usando los ganadores.
+	fordJohnsonSort(winners);
+	T chain = winners;
+	// Los pendientes deben seguir el mismo orden que sus ganadores asociados.
+	for (std::size_t left = 1; left < pending.size(); ++left)
+	{
+		FordJohnsonPending current = pending[left];
+		std::size_t right = left;
+		while (right > 0 && pending[right - 1].partner > current.partner)
+		{
+			pending[right] = pending[right - 1];
+			--right;
 		}
-		cont[j + 1] = key;
+		pending[right] = current;
 	}
-}
 
+	// b1 se coloca antes del primer ganador; después se usa Jacobsthal.
+	if (!pending.empty())
+		insertValue(chain, pending[0].value, chain.begin());
+	std::vector<std::size_t> order = jacobsthalOrder(pending.size());
+	for (std::size_t position = 1; position < order.size(); ++position)
+	{
+		FordJohnsonPending current = pending[order[position]];
+		typename T::iterator limit = chain.begin();
+		while (limit != chain.end() && *limit < current.partner)
+			++limit;
+		insertValue(chain, current.value, limit);
+	}
 
-template <typename T>
-void mergeSort(T &cont)
-{
-	if (cont.size() > 1 && cont.size() < 43)
-		insertSort(cont);
-	T left, right;
-	int mid = cont.size() / 2;
-
-	if (cont.size() <= 1)
-		return;
-	left.insert(left.begin(), cont.begin(), cont.begin() + mid);
-	right.insert(right.begin(), cont.begin() + mid, cont.end());
-	mergeSort(left);
-	mergeSort(right);
-	merge(cont, left, right);
+	// Si la cantidad original era impar, el último elemento queda pendiente.
+	if (index < cont.size())
+		insertValue(chain, cont[index], chain.end());
+	cont = chain;
 }
